@@ -1,6 +1,6 @@
 ---
 name: domino
-description: Work with the Domino prover for State-Separation Proofs (SSP) cryptographic proofs — projects with an ssp.toml plus packages/*.pkg.ssp, games/*.comp.ssp, theorem/*.ssp files, and hand-written SMT-LIB invariants (*.smt2) discharged by cvc5. Takes the path to the domino binary as its argument. Use when running domino `prove`/`proofsteps`, debugging a failing equivalence game hop, checking induction start or randomness-mapping injectivity, writing or fixing an invariant/lemma, or interpreting a cvc5 counterexample.
+description: Work with the Domino prover for State-Separation Proofs (SSP) cryptographic proofs — projects with an ssp.toml plus packages/*.pkg.ssp, games/*.comp.ssp, theorem/*.ssp files, and hand-written SMT-LIB invariants (*.smt2) discharged by cvc5. Takes the path to the domino binary as its argument. Use when running domino `prove`/`gamehops`, checking a project's wiring and reductions, debugging a failing equivalence game hop, checking induction start or randomness-mapping injectivity, writing or fixing an invariant/lemma, or interpreting a cvc5 counterexample.
 argument-hint: <path-to-domino-binary>
 user-invocable: true
 metadata:
@@ -63,25 +63,87 @@ A Domino project root has `ssp.toml` plus:
 
 ## Commands
 
-`<domino>` has `proofsteps`, `prove`, `format` and `latex`, and — if
-`--help` lists them — `inline` (see "Understand the oracle" below) and
-`debug`, the symbolic-execution debugger (see "Debugging a failing claim").
-Pass `--path <PROJECT>` to point it at a project; without it, domino searches
-the cwd and its ancestors for `ssp.toml`.
+`<domino>` has `gamehops`, `prove`, `format` and `latex`, and — if
+`--help` lists them — `inline` (see "Understand the oracle" below), `debug`,
+the symbolic-execution debugger (see "Debugging a failing claim"), and `html`
+(see "Formatting and export"). Pass `--path <PROJECT>` to point it at a
+project; without it, domino searches the cwd and its ancestors for `ssp.toml`.
+
+**Terminology.** Older binaries and notes say *proof* for a theorem,
+*proofstep* for a game hop, and have a `proofsteps` command. Current domino
+says **theorem** and **gamehop**: the command is `gamehops`, and `prove`
+scopes with `--theorem`/`--gamehop`. Some newer subcommands (`debug`,
+`inline`, `html`) may still spell their selectors `--proof`/`--proofstep`;
+they mean the same theorem name and 0-based gamehop index. Always use the
+flag names the binary's `--help` prints.
+
+## Checking a project: `gamehops`
+
+```bash
+<domino> gamehops --path <PROJECT>
+```
+
+`gamehops` is the cheap static check — no SMT solver for the proof itself.
+It loads the whole project, which parses and type-checks every file and
+validates how they fit together, then prints an overview of every theorem's
+hops. Any problem stops it with a source-annotated error. What loading checks:
+
+- **Packages** — oracle bodies type-check against their signatures, state,
+  params and type parameters.
+- **Game wiring** — every package instance's params and `types { }` are
+  assigned; every imported oracle is wired to an instance that exports it,
+  with a matching signature; no invocation of an unknown oracle; no clashing
+  instance names; the adversary-facing exports.
+- **Theorems** — game instances assign all game consts and type parameters;
+  hops refer to declared instances.
+- **Reductions** — a `reduction` is checked structurally: the left and right
+  constructions differ only inside the assumption boundary (same packages and
+  params elsewhere, consistent boundary); each `map` relates the assumption
+  game's package instances to the construction's (no duplicates, nothing
+  missing, same packages, matching params and type params); and the
+  construction exports what the assumption's games need. A reduction that
+  passes `gamehops` needs no solver work; `prove` just reports it as a
+  reduction.
+
+The overview lists each theorem and its hops by 0-based index — the index the
+gamehop selectors take:
+
+```text
+kem_dem_cca_ssp:
+0: Equivalence Game_MON_CCA_PKE == Game_MOD_CCA_PKE_Real_KEM
+1: Reduction   Game_MOD_CCA_PKE_Real_KEM_Real_DEM ~= Game_MOD_CCA_PKE_Ideal_KEM_Real_DEM using KEM_CCA_Security
+2: Reduction   ...
+```
+
+Hop kinds: `Equivalence L == R` (proved by `prove` against your
+invariants), `Reduction L ~= R using <Assumption>` (checked structurally, as
+above), `Conjecture L ~= R` (stated, not proved — a gap in the theorem), and
+`hybrid: <name>`.
+
+Run `gamehops` first in an unfamiliar project, and again after editing any
+`.ssp` file — it catches wiring and reduction mistakes in seconds, before a
+long `prove`. It does not list per-oracle claims or `admit`s; read the
+theorem's `lemmas { }` blocks for those (and grep for `admit`).
+
+Its output is printed through the progress UI and can come out empty or
+without line breaks when stdout isn't a terminal. If you see nothing (and
+exit code 0), run it under a pseudo-terminal:
+`script -qc '<domino> gamehops --path <PROJECT>' /dev/null`.
 
 ## Standard workflow
 
-1. **Survey status**: `<domino> proofsteps --path <PROJECT>` — cheap, lists
-   every theorem proofstep and claim in the project and warns about ones that
-   are `admit`ted (asserted true without proof, used as a scaffold while
-   iterating — never leave these in a finished proof). Good first command to
-   orient in an unfamiliar or in-progress project; also the place to get exact
-   claim names.
+1. **Survey and check**: `<domino> gamehops --path <PROJECT>` — validates
+   the project (wiring, types, reductions) and lists every theorem's hops
+   with their indices (see above). Then read the theorem's `lemmas { }`
+   blocks for the claims of the hop you care about, and grep for `admit`
+   (claims asserted without proof as a scaffold — never leave these in a
+   finished proof).
 
 2. **Prove**: `<domino> prove` proves the whole project. Useful flags:
    - `-s {cvc4,cvc5,z3}` — solver (default cvc5; must be in `PATH`).
-   - `--proof <NAME> --proofstep <N> --oracle <NAME>` — scope to a single
-     game-hop/oracle instead of reproving everything. Use this while
+   - `--theorem <NAME> --gamehop <N> --oracle <NAME>` — scope to a single
+     game hop/oracle instead of reproving everything (`<N>` is the index from
+     `gamehops`). Use this while
      iterating on one invariant — full-project `prove` can be slow. Each is
      optional: without `--oracle`, claims with the given name are proved in
      every oracle (so name claims consistently); without `--claim`, every
@@ -91,6 +153,9 @@ the cwd and its ancestors for `ssp.toml`.
    - `-t, --transcript` — dump the SMT transcript/model on failure.
    - `--parallel <N>` — parallelize across proof obligations.
 
+   On success `prove` prints the propositions that verified; failed claims
+   are reported on stdout as they happen.
+
    Domino injects default claims per oracle — `same-output: [no-abort]`,
    `equal-aborts: []`, `invariant: [no-abort]` — which you can override in
    the theorem file with the lemma list you want. Induction-start claims are
@@ -99,20 +164,21 @@ the cwd and its ancestors for `ssp.toml`.
 3. **On failure**: if `<domino>` has `debug`, run it on the failing claim
    (see "Debugging a failing claim") — it tells you *which* pair of code
    paths breaks the claim, with a model for each. Otherwise re-run scoped to
-   the failing proof/proofstep/oracle/claim with `-t` and read the
+   the failing theorem/gamehop/oracle/claim with `-t` and read the
    transcript/model it writes under `_build/` to see which values make the
    two sides disagree.
 
 4. **Understand the oracle**: if `<domino>` has `inline`, print the oracle's
-   package-inlined code for both sides of the proofstep, side by side:
+   package-inlined code for both sides of the gamehop, side by side:
 
    ```bash
    <domino> inline --path <PROJECT> \
      --proof <THEOREM> --proofstep <N> --oracle <ORACLE>
    ```
 
-   `--proofstep` is the 0-based index from `proofsteps`; `--oracle` is the
-   exported oracle name. Lines carry a number gutter; line `n` is what
+   `--proof` is the theorem; `--proofstep` is the 0-based gamehop index from
+   `gamehops`; `--oracle` is the exported oracle name (use the flag names
+   `inline --help` prints). Lines carry a number gutter; line `n` is what
    `debug` calls `L<n>` in its path chains (and `inlined.txt` is this same
    listing). `--no-line-numbers` drops the gutter (handy for diffing two
    runs). This is the fastest way to see what relation between the two game
@@ -134,7 +200,7 @@ Use `--invariant-start` to prove only the induction-start claims:
 
 ```bash
 <domino> prove --path <PROJECT> \
-  --proof <THEOREM> --proofstep <N> --invariant-start
+  --theorem <THEOREM> --gamehop <N> --invariant-start
 ```
 
 Narrow further with `--claim`:
@@ -164,7 +230,7 @@ injective in both directions. Don't describe it as a remaining hand check.
 
 ```bash
 <domino> prove --path <PROJECT> \
-  --proof <THEOREM> --proofstep <N> --oracle <ORACLE> --injective-randmap
+  --theorem <THEOREM> --gamehop <N> --oracle <ORACLE> --injective-randmap
 ```
 
 Injectivity is verified in parallel with the other oracle claims, as two
@@ -193,7 +259,7 @@ pick one direction with `--claim` (quote it).
 ## Debugging a failing claim
 
 `<domino> debug` is a symbolic-execution debugger for **one** claim of one
-equivalence proofstep. Instead of one monolithic SMT query, it splits the
+equivalence gamehop. Instead of one monolithic SMT query, it splits the
 proof obligation into pairs of code paths and tells you which pairs break the
 claim. It needs all four selectors:
 
@@ -202,8 +268,9 @@ claim. It needs all four selectors:
   --proof <THEOREM> --proofstep <N> --oracle <ORACLE> --claim <CLAIM>
 ```
 
-`--proofstep` is the 0-based index from `proofsteps`; `--oracle` is the
-exported oracle name.
+`--proof` is the theorem, `--proofstep` the 0-based gamehop index from
+`gamehops`, `--oracle` the exported oracle name (check `debug --help` — the
+selectors may be renamed to `--theorem`/`--gamehop` in newer binaries).
 
 **How it works.** It inlines the exported oracle on both sides, symbolically
 executes every terminal path of the left side, and for each left path
@@ -297,8 +364,9 @@ domino's mangled state-accessor names, but the macros are much more pleasant:
   `None of the smt files declares an function called "invariant"` and the
   `invariant` claim fails on an undefined symbol.
 
-- `(define-lemma <relation-CLAIM-LeftGame-RightGame-Oracle> (L R RL RR (a1 Sort1) … (an SortN)) <body>)`
-  — a claim about one oracle call. See the reference below.
+- `(define-lemma <claim> <Oracle> (L R RL RR (a1 Sort1) … (an SortN)) <body>)`
+  — a claim about one oracle call, which can also look at the return values
+  and the oracle's arguments. See the reference below.
 
 - `(define-package-invariant <Name> <body>)` /
   `(define-game-invariant <Name> <body>)` — named single-game (not
@@ -332,32 +400,57 @@ one the solver uses — it must match the oracle signature's SMT sort (check the
 
 Aborts live in `RL.value`: test with `((_ is mk-abort) RL.value)`.
 
-**Naming.** Domino splits the lemma name on the **last** `-` to get the oracle
-name, so the name must end `-<Oracle>>`. The prefix `<relation-<claim>-` is
-convention; `<claim>` is the identifier the `.ssp` theorem's
-`lemmas { <claim>: [...] }` block references. `<Oracle>` is the
-**adversary-facing export name** — the alias, when the composition exports
-under one (`EVAL_DPRF: EVAL of DPRF` ⇒ use `EVAL_DPRF`). Oracle names may
-contain `_` but not `-`.
+**Naming.** The lemma name and the oracle are two separate atoms:
+`(define-lemma same-state Send4 (L R RL RR …) …)`. `<claim>` is the plain
+identifier the `.ssp` theorem's `lemmas { <claim>: [...] }` block references
+(hyphens allowed). `<Oracle>` is the **adversary-facing export name** — the
+alias, when the composition exports under one (`EVAL_DPRF: EVAL of DPRF` ⇒
+use `EVAL_DPRF`); domino rejects an oracle the hop's games don't export. The
+game instances no longer appear in the name, so the same file can serve
+several hops.
 
-**Composing.** A lemma may call another lemma of the same oracle by passing
-its own arguments straight through (by name, without sorts at the call site),
-which is how you build a big claim out of small ones:
+Older projects use the previous one-atom form
+`(define-lemma <relation-CLAIM-LeftGame-RightGame-Oracle> (…) …)`, which
+current domino does not accept — convert on sight to
+`(define-lemma CLAIM Oracle (…) …)`.
+
+**Composing.** Domino emits a lemma as the SMT function
+`general-relation!<claim>!<Oracle>!`. A lemma may call another lemma of the
+same oracle by that name, passing its own arguments straight through (by
+name, without sorts at the call site) — this is how you build a big claim out
+of small ones:
 
 ```smt2
-(define-lemma <relation-prf-log-defined-eq-Hybrid1-Hybrid2-EVAL_PRF>
+(define-lemma prf-log-defined-eq EVAL_PRF
     (L R RL RR (h Bits_n) (context Bits_m))
   (and
-   (<relation-left-log-implies-right-Hybrid1-Hybrid2-EVAL_PRF>  L R RL RR h context)
-   (<relation-right-log-implies-left-Hybrid1-Hybrid2-EVAL_PRF>  L R RL RR h context)))
+   (general-relation!left-log-implies-right!EVAL_PRF! L R RL RR h context)
+   (general-relation!right-log-implies-left!EVAL_PRF! L R RL RR h context)))
 ```
+
+Check the `-t` transcript for the exact emitted name before relying on it.
+
+**How a claim name resolves.** Each name in a `lemmas { }` block (as a claim
+or as a dependency) is looked up in the hop's invariant files:
+
+- a `define-state-relation` of that name ⇒ checked on the two **post-call**
+  states (`(frag RL.state RR.state)` in lemma terms);
+- a `define-lemma` of that name for this oracle ⇒ called with the old states,
+  both return values and the oracle arguments;
+- otherwise the name is guessed: names starting with `relation` (e.g. the
+  built-in `relation-no-abort`) and `invariant` are state relations, anything
+  else a lemma.
+
+Dependencies are assumed for the same call, alongside the randomness mapping
+and `invariant` on the old states.
 
 **The standard idiom** for an inductive invariant: split it into small named
 `define-state-relation` fragments, each with one purpose (synchronizing
-counters, relating two tables, preserving a domain condition), conjoin them
-by hand in the `invariant` relation, then, for every oracle, restate each
-fragment on the post-states as a one-line `define-lemma` with a matching
-claim name.
+counters, relating two tables, preserving a domain condition), and conjoin
+them by hand in the `invariant` relation. Because a state-relation name is a
+claim on the post-states, list the fragments directly as claims — no
+per-oracle `define-lemma` wrapper is needed. Reserve `define-lemma` for
+claims that mention return values or oracle arguments.
 
 ```smt2
 (define-state-relation invariant (l r)
@@ -366,10 +459,6 @@ claim name.
 
 (define-state-relation state-equality (l r)
   (= l.Key_Psk r.Key_Psk))
-
-(define-lemma <relation-state-equality-Hybrid1-Hybrid2-ENCAPS>
-    (L R RL RR (pk Bits_KemPk_len) (rand Bits_KemRand_len) (hon_rand Bool))
-  (state-equality RL.state RR.state))
 ```
 
 with, in the `.ssp`:
@@ -423,10 +512,10 @@ an induction-start claim). So you can iterate on one of them exactly like a
 lemma:
 
 ```
-<domino> prove --proof Modular_PRF_Unique_Input --oracle SET \
+<domino> prove --theorem Modular_PRF_Unique_Input --oracle SET \
   --claim 'game-invariant!Consistent-Key-Packages!hybrid_real!'
 
-<domino> prove --proof Modular_PRF_Unique_Input --oracle SET \
+<domino> prove --theorem Modular_PRF_Unique_Input --oracle SET \
   --claim 'package-invariant!Key_PRF_Reduction!hybrid_real-inkey!'
 ```
 
@@ -438,6 +527,7 @@ The names are mechanical; quote them in the shell (`!` and `-` are literal):
 | game invariant | `game-invariant!<InvName>!<GameInstance>!` |
 | package invariant | `package-invariant!<InvName>!<GameInstance>-<PkgInstance>!` |
 | randomness injectivity | `!injective-randmap-2-to-1!`, `!injective-randmap-1-to-2!` |
+| state relation / `define-lemma` | the name in `lemmas { }` (the lemma's SMT function is `general-relation!<claim>!<Oracle>!`) |
 
 - `<InvName>` is the name you gave the `define-game-invariant` /
   `define-package-invariant`, not the file name.
@@ -449,20 +539,19 @@ The names are mechanical; quote them in the shell (`!` and `-` are literal):
 `--claim` is a wildcard pattern (`*`, `?`), e.g. `--claim 'game-invariant!*'`.
 
 Before relying on a name from this table, confirm the exact spelling the
-binary uses in `proofsteps` output or in the `-t` transcript filenames (see
-below). If a name you built from the table doesn't appear there, use the
+binary uses in the `-t` transcript filenames (see below). If a name you built from the table doesn't appear there, use the
 spelling `<domino>` prints.
 
-**Always pass `--proof <Theorem>`.** The same game instance is looked up across
+**Always pass `--theorem <Theorem>`.** The same game instance is looked up across
 every theorem in the project, so an unscoped run walks hops you don't care
 about — and will die on the first unrelated problem it meets (e.g. a missing
-invariant file in another theorem) before reaching your claim. `--proofstep`
+invariant file in another theorem) before reaching your claim. `--gamehop`
 narrows further.
 
 **A `--claim` that matches nothing exits 0 with no output** — selecting zero
 claims is not an error. A silent success is therefore ambiguous: it means
-"proved" *or* "this claim does not exist". Confirm the name against
-`proofsteps`, or re-run with `-t`, which writes
+"proved" *or* "this claim does not exist". Confirm the name against the
+theorem's `lemmas { }` block, or re-run with `-t`, which writes
 `_build/code_eq/joined/<Left>-<Right>-<Oracle>-<claim>.smt2` per claim actually
 proved; no new file means nothing matched. Those filenames are also a good way
 to discover exact claim names.
@@ -483,8 +572,9 @@ per side, and the injectivity claims.
 The main lever: **give the `invariant` claim explicit fragment
 dependencies**. `invariant: [no-abort]` makes the solver re-derive every
 fragment from scratch; `invariant: [no-abort, frag1, …, fragN]` turns it into
-a conjunction of facts already proved. This needs a one-line `define-lemma`
-per fragment per oracle (see the standard idiom above). Splitting a fragment
+a conjunction of facts already proved. The fragments are
+`define-state-relation`s, so each is directly a claim of its own (see the
+standard idiom above). Splitting a fragment
 that has an expensive `forall` (e.g. over deeply nested tuples) into smaller
 fragments helps for the same reason.
 
@@ -499,19 +589,26 @@ profiling points there, the fix is in domino, not the project.
 - `<domino> latex --path <PROJECT>` — generate cryptocode/diagrams into
   `_build/latex` (`-s` picks the solver used for graph layout, default z3;
   check `latex --help`).
+- `<domino> html --path <PROJECT>` (if listed) — one page per theorem in
+  `_build/html/`: every game instance's composition diagram and inlined
+  oracles, one column per game in hop order. A good visual overview of the
+  hops next to `gamehops`. `--proof <THEOREM>` limits it to one theorem;
+  `--no-solver` skips the solver-based diagram layout.
 
 ## Completion checks
 
 Don't report a theorem as proved until all of these hold:
 
+- `gamehops` passes (no wiring/type/reduction errors) and shows no
+  `Conjecture` hops you meant to prove.
 - The full project `prove` passes (not just the scoped claims you iterated on).
 - **Induction start**: an unscoped `prove` or `--invariant-start` passes. Run
   it explicitly if you've only been running `--oracle`-scoped proofs.
 - **Randomness-mapping injectivity**: `--injective-randmap` passes for every
   equivalence hop with a custom `randomness:` mapping.
-- No `admit []` remains in the theorem files (grep for it; `proofsteps` also
-  flags them).
-- Every proof/proofstep/oracle/claim you scoped to actually exists in the
-  `proofsteps` output (a zero-match `--claim` passes silently).
+- No `admit []` remains in the theorem files (grep for it).
+- Every theorem/gamehop/oracle/claim you scoped to actually exists — the
+  hop in `gamehops`, the claim in the `lemmas { }` block or the `-t`
+  transcript (a zero-match `--claim` passes silently).
 - Use `debug` (when available) or the transcript to explain any remaining
   failure, rather than guessing from the monolithic SMT query.
