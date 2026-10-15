@@ -72,10 +72,10 @@ project; without it, domino searches the cwd and its ancestors for `ssp.toml`.
 **Terminology.** Older binaries and notes say *proof* for a theorem,
 *proofstep* for a game hop, and have a `proofsteps` command. Current domino
 says **theorem** and **gamehop**: the command is `gamehops`, and `prove`
-scopes with `--theorem`/`--gamehop`. Some newer subcommands (`debug`,
-`inline`, `html`) may still spell their selectors `--proof`/`--proofstep`;
-they mean the same theorem name and 0-based gamehop index. Always use the
-flag names the binary's `--help` prints.
+scopes with `--theorem`/`--gamehop`, as do `debug`, `inline` and `html`.
+An older binary may still spell these `--proof`/`--proofstep` — same theorem
+name and 0-based gamehop index. Always use the flag names the binary's
+`--help` prints.
 
 ## Checking a project: `gamehops`
 
@@ -173,12 +173,11 @@ exit code 0), run it under a pseudo-terminal:
 
    ```bash
    <domino> inline --path <PROJECT> \
-     --proof <THEOREM> --proofstep <N> --oracle <ORACLE>
+     --theorem <THEOREM> --gamehop <N> --oracle <ORACLE>
    ```
 
-   `--proof` is the theorem; `--proofstep` is the 0-based gamehop index from
-   `gamehops`; `--oracle` is the exported oracle name (use the flag names
-   `inline --help` prints). Lines carry a number gutter; line `n` is what
+   `--gamehop` is the 0-based index from `gamehops`; `--oracle` is the
+   exported oracle name. Lines carry a number gutter; line `n` is what
    `debug` calls `L<n>` in its path chains (and `inlined.txt` is this same
    listing). `--no-line-numbers` drops the gutter (handy for diffing two
    runs). This is the fastest way to see what relation between the two game
@@ -265,12 +264,11 @@ claim. It needs all four selectors:
 
 ```bash
 <domino> debug --path <PROJECT> \
-  --proof <THEOREM> --proofstep <N> --oracle <ORACLE> --claim <CLAIM>
+  --theorem <THEOREM> --gamehop <N> --oracle <ORACLE> --claim <CLAIM>
 ```
 
-`--proof` is the theorem, `--proofstep` the 0-based gamehop index from
-`gamehops`, `--oracle` the exported oracle name (check `debug --help` — the
-selectors may be renamed to `--theorem`/`--gamehop` in newer binaries).
+`--gamehop` is the 0-based index from `gamehops`; `--oracle` is the
+exported oracle name.
 
 **How it works.** It inlines the exported oracle on both sides, symbolically
 executes every terminal path of the left side, and for each left path
@@ -592,7 +590,7 @@ profiling points there, the fix is in domino, not the project.
 - `<domino> html --path <PROJECT>` (if listed) — one page per theorem in
   `_build/html/`: every game instance's composition diagram and inlined
   oracles, one column per game in hop order. A good visual overview of the
-  hops next to `gamehops`. `--proof <THEOREM>` limits it to one theorem;
+  hops next to `gamehops`. `--theorem <THEOREM>` limits it to one theorem;
   `--no-solver` skips the solver-based diagram layout.
 
 ## Completion checks
