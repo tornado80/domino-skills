@@ -66,21 +66,21 @@ A Domino project root has `ssp.toml` plus:
 `<domino>` has `gamehops`, `prove`, `format` and `latex`, and — if
 `--help` lists them — `inline` (see "Understand the oracle" below), `debug`,
 the symbolic-execution debugger (see "Debugging a failing claim"), and `html`
-(see "Formatting and export"). Pass `--path <PROJECT>` to point it at a
+(see "Formatting and export"). Pass `--project <PROJECT>` to point it at a
 project; without it, domino searches the cwd and its ancestors for `ssp.toml`.
 
 **Terminology.** Older binaries and notes say *proof* for a theorem,
 *proofstep* for a game hop, and have a `proofsteps` command. Current domino
-says **theorem** and **gamehop**: the command is `gamehops`, and `prove`
+says **theorem** and **game hop**: the command is `gamehops`, and `prove`
 scopes with `--theorem`/`--gamehop`, as do `debug`, `inline` and `html`.
 An older binary may still spell these `--proof`/`--proofstep` — same theorem
-name and 0-based gamehop index. Always use the flag names the binary's
+name and 0-based game hop index. Always use the flag names the binary's
 `--help` prints.
 
 ## Checking a project: `gamehops`
 
 ```bash
-<domino> gamehops --path <PROJECT>
+<domino> gamehops --project <PROJECT>
 ```
 
 `gamehops` is the cheap static check — no SMT solver for the proof itself.
@@ -105,8 +105,8 @@ hops. Any problem stops it with a source-annotated error. What loading checks:
   passes `gamehops` needs no solver work; `prove` just reports it as a
   reduction.
 
-The overview lists each theorem and its hops by 0-based index — the index the
-gamehop selectors take:
+The overview lists each theorem and its hops by 0-based index — the index
+`--gamehop` takes:
 
 ```text
 kem_dem_cca_ssp:
@@ -128,11 +128,11 @@ theorem's `lemmas { }` blocks for those (and grep for `admit`).
 Its output is printed through the progress UI and can come out empty or
 without line breaks when stdout isn't a terminal. If you see nothing (and
 exit code 0), run it under a pseudo-terminal:
-`script -qc '<domino> gamehops --path <PROJECT>' /dev/null`.
+`script -qc '<domino> gamehops --project <PROJECT>' /dev/null`.
 
 ## Standard workflow
 
-1. **Survey and check**: `<domino> gamehops --path <PROJECT>` — validates
+1. **Survey and check**: `<domino> gamehops --project <PROJECT>` — validates
    the project (wiring, types, reductions) and lists every theorem's hops
    with their indices (see above). Then read the theorem's `lemmas { }`
    blocks for the claims of the hop you care about, and grep for `admit`
@@ -164,15 +164,15 @@ exit code 0), run it under a pseudo-terminal:
 3. **On failure**: if `<domino>` has `debug`, run it on the failing claim
    (see "Debugging a failing claim") — it tells you *which* pair of code
    paths breaks the claim, with a model for each. Otherwise re-run scoped to
-   the failing theorem/gamehop/oracle/claim with `-t` and read the
+   the failing theorem/game hop/oracle/claim with `-t` and read the
    transcript/model it writes under `_build/` to see which values make the
    two sides disagree.
 
 4. **Understand the oracle**: if `<domino>` has `inline`, print the oracle's
-   package-inlined code for both sides of the gamehop, side by side:
+   package-inlined code for both sides of the game hop, side by side:
 
    ```bash
-   <domino> inline --path <PROJECT> \
+   <domino> inline --project <PROJECT> \
      --theorem <THEOREM> --gamehop <N> --oracle <ORACLE>
    ```
 
@@ -198,7 +198,7 @@ hold. Don't describe it as a remaining hand check.
 Use `--invariant-start` to prove only the induction-start claims:
 
 ```bash
-<domino> prove --path <PROJECT> \
+<domino> prove --project <PROJECT> \
   --theorem <THEOREM> --gamehop <N> --invariant-start
 ```
 
@@ -224,11 +224,11 @@ Narrow further with `--claim`:
 
 ## Randomness-mapping injectivity
 
-Domino proves that the user-provided `randomness:` mapping of a gamehop is
+Domino proves that the user-provided `randomness:` mapping of a game hop is
 injective in both directions. Don't describe it as a remaining hand check.
 
 ```bash
-<domino> prove --path <PROJECT> \
+<domino> prove --project <PROJECT> \
   --theorem <THEOREM> --gamehop <N> --oracle <ORACLE> --injective-randmap
 ```
 
@@ -258,12 +258,12 @@ pick one direction with `--claim` (quote it).
 ## Debugging a failing claim
 
 `<domino> debug` is a symbolic-execution debugger for **one** claim of one
-equivalence gamehop. Instead of one monolithic SMT query, it splits the
+equivalence game hop. Instead of one monolithic SMT query, it splits the
 proof obligation into pairs of code paths and tells you which pairs break the
 claim. It needs all four selectors:
 
 ```bash
-<domino> debug --path <PROJECT> \
+<domino> debug --project <PROJECT> \
   --theorem <THEOREM> --gamehop <N> --oracle <ORACLE> --claim <CLAIM>
 ```
 
@@ -584,10 +584,10 @@ profiling points there, the fix is in domino, not the project.
 ## Formatting and export
 
 - `<domino> format <INPUT>` — reformat a Domino file or directory.
-- `<domino> latex --path <PROJECT>` — generate cryptocode/diagrams into
+- `<domino> latex --project <PROJECT>` — generate cryptocode/diagrams into
   `_build/latex` (`-s` picks the solver used for graph layout, default z3;
   check `latex --help`).
-- `<domino> html --path <PROJECT>` (if listed) — one page per theorem in
+- `<domino> html --project <PROJECT>` (if listed) — one page per theorem in
   `_build/html/`: every game instance's composition diagram and inlined
   oracles, one column per game in hop order. A good visual overview of the
   hops next to `gamehops`. `--theorem <THEOREM>` limits it to one theorem;
@@ -605,7 +605,7 @@ Don't report a theorem as proved until all of these hold:
 - **Randomness-mapping injectivity**: `--injective-randmap` passes for every
   equivalence hop with a custom `randomness:` mapping.
 - No `admit []` remains in the theorem files (grep for it).
-- Every theorem/gamehop/oracle/claim you scoped to actually exists — the
+- Every theorem/game hop/oracle/claim you scoped to actually exists — the
   hop in `gamehops`, the claim in the `lemmas { }` block or the `-t`
   transcript (a zero-match `--claim` passes silently).
 - Use `debug` (when available) or the transcript to explain any remaining
