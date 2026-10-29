@@ -41,8 +41,7 @@ binary's `--help` or the Domino source, the binary and the source win.
 Domino ("sspverif") manages proofs in the State-Separation Proofs framework:
 crypto games written in a small pseudocode-like DSL, with equivalence between
 games discharged by an SMT solver (cvc5 by default) against invariants you
-write by hand. Domino itself is Amir's tool (repo `domino-lang/domino`; local
-checkout and per-branch worktrees under `~/Projects/domino-lang/`).
+write by hand. The Domino source lives in the `domino-lang/domino` repo.
 
 ## Project anatomy
 
