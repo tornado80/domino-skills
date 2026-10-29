@@ -7,10 +7,6 @@ metadata:
   short-description: Work with Domino SSP proofs
 ---
 
-<!-- Single source of truth: ~/.agents/skills/domino/SKILL.md.
-     Codex reads ~/.agents/skills directly; ~/.claude/skills/domino is a
-     symlink to this folder. Edit only here. -->
-
 # Domino — SSP prover workflow
 
 **Domino binary passed in:** `$ARGUMENTS`
