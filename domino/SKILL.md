@@ -61,6 +61,38 @@ A Domino project root has `ssp.toml` plus:
   does not generate for you.
 - `_build/` — generated artifacts (SMT transcripts, LaTeX). Never hand-edit.
 
+## Naming conventions
+
+Use these names when writing packages, games and theorems:
+
+- **Package instances** (in a composition) take the package's name:
+  `instance PRF = PRF`, `instance SenderSim1out2 = SenderSim1out2`. When a
+  game has several instances of the same package, add an underscore and a
+  suffix that says what each instance is for, e.g. `Key_kem` and `Key_dh`. If
+  the context suggests no such role, ask the user. Don't invent a name or
+  number the instances.
+- **Hybrid games** (compositions that exist only as intermediate steps of one
+  theorem) are named `<Theorem>_Hybrid0`, `<Theorem>_Hybrid1`, … in hop order,
+  e.g. `Sender1out4Security_Hybrid0` for theorem `Sender1out4Security`.
+  Existing projects may still use short `Hybrid0` or `Hybrid` names, e.g. for
+  hybrids that several theorems share, for a single hybrid parameterised by
+  booleans, or where the user prefers short names. Keep those as they are and
+  ask before renaming them.
+- **Game instances** (in a theorem) are the game's name, then for each boolean
+  const param, in the order the game declares them, `_` and its value: `0` for
+  `false`, `1` for `true`, or the name of the theorem constant it is set to.
+  Examples: `Gcpa_0`, `Gcpa_1`, `Gcpa_b`, `Hybrid0_b_1`. A game with no
+  boolean params is instantiated under its own name:
+  `instance SenderSim1out4 = SenderSim1out4`.
+
+When renaming a package instance, update every place its name appears:
+`compose` blocks (`Oracle: Inst`), reduction `map` blocks (`Inst: Inst`),
+state accessors in invariants (`left.Inst.field`), and randomness mappings
+(`(sample-id "Inst" "Oracle" "name")`). An oracle can share a name with an
+instance (`Xor: Xor` maps the oracle `Xor` to the instance `Xor`), so don't
+rename with a blind search-and-replace. Re-run `prove` afterwards: an invariant
+that still uses the old name fails to prove.
+
 ## Commands
 
 `<domino>` has `gamehops`, `prove`, `format` and `latex`, and — if
